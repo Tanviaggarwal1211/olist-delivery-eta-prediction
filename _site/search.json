@@ -278,5 +278,145 @@
     "title": "Modeling",
     "section": "",
     "text": "The lasso shrinks the coefficients of unhelpful predictors to exactly zero, so the features that survive are the ones the model finds useful. Predictors are standardized, so each coefficient is the change in predicted delivery days for a one-standard-deviation increase in that predictor (for a dummy variable, a one-standard-deviation change in the 0/1 indicator). Coefficients show direction and relative size, not causal effects.\n\n\nCode\n# Coefficients are per one standard deviation of each predictor; zero means the lasso dropped it\nlasso_coefs &lt;- tidy(fit_lasso3) |&gt; filter(term != \"(Intercept)\")\nn_kept  &lt;- sum(lasso_coefs$estimate != 0)\nn_total &lt;- nrow(lasso_coefs)\n\ntop_coefs &lt;- lasso_coefs |&gt;\n  filter(estimate != 0) |&gt;\n  slice_max(abs(estimate), n = 15) |&gt;\n  mutate(direction = if_else(estimate &gt; 0, \"Slower delivery\", \"Faster delivery\"))\n\nggplot(top_coefs, aes(x = estimate, y = reorder(term, estimate), fill = direction)) +\n  geom_col() +\n  scale_fill_manual(values = c(\"Slower delivery\" = \"#d95f02\", \"Faster delivery\" = \"#1b9e77\")) +\n  labs(\n    title = \"Lasso: largest coefficients\",\n    x = \"Change in predicted delivery days per 1 SD of the predictor\",\n    y = NULL, fill = NULL\n  ) +\n  theme_minimal() +\n  theme(legend.position = \"bottom\")\n\n\n\n\n\nLargest lasso coefficients (Recipe 3, standardized predictors)\n\n\n\n\nThe lasso kept 109 of 112 encoded predictors, so it removed almost nothing. That fits the earlier finding that regularization made little difference.\n\n\n\nA tree’s raw importance scores are split across dummy columns, so a feature like customer_state appears as 27 small bars. We add the scores back together by original feature to get a clearer picture.\n\n\nCode\nimp &lt;- extract_fit_engine(fit_tree3)$variable.importance\n\nimp_tbl &lt;- tibble(term = names(imp), importance = imp) |&gt;\n  # A feature such as customer_state is split into many dummy columns; add them back together\n  mutate(feature = case_when(\n    str_detect(term, \"^customer_state\") ~ \"customer_state\",\n    str_detect(term, \"^seller_state\")   ~ \"seller_state\",\n    str_detect(term, \"^same_state\")     ~ \"same_state\",\n    str_detect(term, \"^same_region\")    ~ \"same_region\",\n    str_detect(term, \"^cust_region\")    ~ \"customer_zip_region\",\n    str_detect(term, \"^seller_region\")  ~ \"seller_zip_region\",\n    str_detect(term, \"^purchase_year\")  ~ \"purchase_year\",\n    str_detect(term, \"^purchase_month\") ~ \"purchase_month\",\n    str_detect(term, \"^purchase_dow\")   ~ \"purchase_weekday\",\n    str_detect(term, \"^category\")       ~ \"product_category\",\n    TRUE ~ term\n  )) |&gt;\n  group_by(feature) |&gt;\n  summarise(importance = sum(importance), .groups = \"drop\") |&gt;\n  mutate(share = importance / sum(importance)) |&gt;\n  arrange(desc(importance))\n\nimp_tbl |&gt;\n  slice_head(n = 12) |&gt;\n  ggplot(aes(x = share, y = reorder(feature, share))) +\n  geom_col(fill = \"#2b8cbe\") +\n  scale_x_continuous(labels = scales::percent) +\n  labs(\n    title = \"Decision tree: share of importance by feature (Recipe 3)\",\n    x = \"Share of total importance\", y = NULL\n  ) +\n  theme_minimal()\n\n\n\n\n\nDecision tree importance, summed across dummy columns (Recipe 3)\n\n\n\n\n\n\n\n\nRoute features carry the most importance. Customer and seller state, the same-state and same-region flags, and the zip regions together account for 53% of the tree’s importance. The three most important single features are customer_state (18%), same_state (17%), and estimated_days (14%); estimated_days is Olist’s own estimate, which itself partly reflects the route.\nPurchase timing contributes a smaller share (10% for year, month, and weekday combined), well below route but not zero. The Exploration page found that purchase month moves average delivery time by several days while weekday and time of day barely matter. This importance score cannot show which months matter, so we do not name them here.\nestimated_days ranks high in importance but added little to accuracy. The tree uses it often, but because route features carry much of the same information, removing it costs little. Importance measures how much a feature is used; the recipe comparison measures how much accuracy it adds.\nCaution: correlated features share credit in tree importance, and neither the lasso nor the tree shows causation. These results describe what the models rely on to predict, not what causes a delay."
+  },
+  {
+    "objectID": "slides.html#the-business-question",
+    "href": "slides.html#the-business-question",
+    "title": "Predicting Olist Delivery Time",
+    "section": "The business question",
+    "text": "The business question\nCan Olist predict delivery_days (purchase to delivery) at checkout, using only information known at that moment?\n\nWhy it matters: a more honest delivery estimate means fewer surprises for customers."
+  },
+  {
+    "objectID": "slides.html#data",
+    "href": "slides.html#data",
+    "title": "Predicting Olist Delivery Time",
+    "section": "Data",
+    "text": "Data\n\nSix Olist tables joined at the order-item level\n110,196 delivered items after cleaning\nTarget: delivery_days"
+  },
+  {
+    "objectID": "slides.html#what-the-exploration-showed",
+    "href": "slides.html#what-the-exploration-showed",
+    "title": "Predicting Olist Delivery Time",
+    "section": "What the exploration showed",
+    "text": "What the exploration showed\n\n\nCross-state orders take about twice as long, and Olist’s estimate is padded well beyond actual delivery."
+  },
+  {
+    "objectID": "slides.html#leakage-control",
+    "href": "slides.html#leakage-control",
+    "title": "Predicting Olist Delivery Time",
+    "section": "Leakage control",
+    "text": "Leakage control\n\n\n\nSplit grouped by order_id\nPost-delivery fields excluded\nImputation inside the recipe (training rows only)\n\n\n\nTrain / validation / test\nValidation picks the settings\nTest scored once"
+  },
+  {
+    "objectID": "slides.html#model-results-test-mae-days",
+    "href": "slides.html#model-results-test-mae-days",
+    "title": "Predicting Olist Delivery Time",
+    "section": "Model results (test MAE, days)",
+    "text": "Model results (test MAE, days)\n\n\n\nModel\nMAE\n\n\n\n\nPredict the average\n6.3\n\n\nOlist estimate only\n5.5\n\n\nFirst-draft ridge\n5.2\n\n\nBest: decision tree, R3\n4.8"
+  },
+  {
+    "objectID": "slides.html#recommendations",
+    "href": "slides.html#recommendations",
+    "title": "Predicting Olist Delivery Time",
+    "section": "Recommendations",
+    "text": "Recommendations\n\nPilot a route-aware estimate, starting with same-state routes\nTrack the late-rate as a guardrail\nNext step: real seller-to-customer distance"
+  },
+  {
+    "objectID": "slides.html#thank-you",
+    "href": "slides.html#thank-you",
+    "title": "Predicting Olist Delivery Time",
+    "section": "Thank you",
+    "text": "Thank you\nLive site: olist-eta-prediction-ml-project.netlify.app\nAI-use: I used Claude as a coding and writing assistant and take responsibility for the analysis."
+  },
+  {
+    "objectID": "slides.html#the-question",
+    "href": "slides.html#the-question",
+    "title": "Predicting Olist Delivery Time at Checkout",
+    "section": "The question",
+    "text": "The question\nPredict delivery_days: days from purchase to delivery, at checkout.\n\n\n\nWho uses it: Olist’s product and operations team\nDecision: how many days to promise the customer\nToday: one estimate, on average 11.5 days longer than what actually happens\n\n\n\nAverage delivery: 12 days\nGuessing the average is off by 6.3 days\nGoal: beat that, using only checkout-time information\n\n\n\nOne question, one number. The decision it serves is the checkout promise. Mention that the baseline error is about 6 days."
+  },
+  {
+    "objectID": "slides.html#the-data",
+    "href": "slides.html#the-data",
+    "title": "Predicting Olist Delivery Time at Checkout",
+    "section": "The data",
+    "text": "The data\n\n\nTables used (item level): orders, order items, customers, products, sellers, category translation. 110,196 delivered items.\nProblems found, and the fix:\n\n2,454 items had no delivery date → dropped (no target)\nMissing product category → its own level, “unknown”\nMissing weight and size → filled with the training-set median, inside the model recipe\n\n\nColumn ruled out: delayed_days\nIt is computed from the actual delivery date, so it is only known after the package arrives. Using it would leak the answer into the model.\nSame reason for the delivery date and order status.\n\n\nSix tables joined with a row-count check: no duplication. The imputation is done after the split so the test set stays clean."
+  },
+  {
+    "objectID": "slides.html#finding-1-route-drives-delivery-time",
+    "href": "slides.html#finding-1-route-drives-delivery-time",
+    "title": "Predicting Olist Delivery Time at Checkout",
+    "section": "Finding 1: Route drives delivery time",
+    "text": "Finding 1: Route drives delivery time\n\nCross-state orders take 7.1 days longer than same-state orders.\n\nThis is why the model uses seller state, customer state and a same-state flag. See the Exploration page, Section 4."
+  },
+  {
+    "objectID": "slides.html#finding-2-olists-estimate-is-padded",
+    "href": "slides.html#finding-2-olists-estimate-is-padded",
+    "title": "Predicting Olist Delivery Time at Checkout",
+    "section": "Finding 2: Olist’s estimate is padded",
+    "text": "Finding 2: Olist’s estimate is padded\n\n\n\n\n\n\n\n\n\n\n\n\n\n91% of orders arrive before the promised date\nAverage padding: 11.5 days\nOnly 7% arrive late\n\nThe promise is safe but far looser than needed.\n\n\nRight of the line means the package arrived early. A tighter, route-aware promise is the opportunity."
+  },
+  {
+    "objectID": "slides.html#how-the-models-were-built",
+    "href": "slides.html#how-the-models-were-built",
+    "title": "Predicting Olist Delivery Time at Checkout",
+    "section": "How the models were built",
+    "text": "How the models were built\n\n\nSplit (grouped by order)\n\n80% train / 20% test\nA slice of train is a validation set, used only to pick settings\nTest scored once\nNo order appears on both sides\n\nModels: linear regression, ridge, lasso, decision tree\n\nThree recipes (feature sets)\n\n\n\nRecipe\nAdds\n\n\n\n\nR1\nRoute and purchase timing\n\n\nR2\n+ product and order details\n\n\nR3\n+ Olist’s own estimate\n\n\n\nLinear models for interpretation, a tree to catch non-linear patterns.\n\n\nSplitting by order matters: items of the same order are near-duplicates, and a plain row split would inflate the test score."
+  },
+  {
+    "objectID": "slides.html#which-model-to-trust",
+    "href": "slides.html#which-model-to-trust",
+    "title": "Predicting Olist Delivery Time at Checkout",
+    "section": "Which model to trust",
+    "text": "Which model to trust\n\n\n\nTest-set accuracy: baselines first, then the best model on each recipe\n\n\n\n\n\n\n\n\n\nRecipe\nModel\nRMSE (days)\nMAE (days)\nR-squared\n\n\n\n\nBenchmark\nFirst-draft ridge (original features)\n7.99\n5.25\n0.239\n\n\nBenchmark\nOlist estimate only (LM)\n8.44\n5.53\n0.151\n\n\nBenchmark\nNaive (train mean)\n9.16\n6.31\n0.000\n\n\nR1 Geography + timing\nDecision Tree\n7.76\n4.97\n0.283\n\n\nR2 + Product & order\nDecision Tree\n7.68\n4.85\n0.298\n\n\nR3 + Olist estimate\nDecision Tree\n7.61\n4.79\n0.310\n\n\n\n\n\nVerdict: trust the Decision Tree on R3 + Olist estimate: MAE 4.8 days, 24% below guessing the average. The next best model is only 0.06 days behind, so the model type matters less than the features.\nSurprise: adding Olist’s own estimate (R3) lowers MAE by only 0.07 days, because route features already carry the same information.\n\nBaselines: predict the mean, Olist estimate only, and my first-draft ridge. R-squared is about 0.3, so a lot is unexplained. I expected Olist’s own estimate to help a lot, but it barely adds anything once route is in the model."
+  },
+  {
+    "objectID": "slides.html#what-the-model-says-route-and-month-in-days",
+    "href": "slides.html#what-the-model-says-route-and-month-in-days",
+    "title": "Predicting Olist Delivery Time at Checkout",
+    "section": "What the model says: route and month, in days",
+    "text": "What the model says: route and month, in days\n\n\nRoute: São Paulo to Bahia is 5.5 days slower than São Paulo to São Paulo\nMonth: November adds 4.1 days (same state) to 5.8 days (Bahia) versus August\nCaveat: these are associations in the data, not proven causes\n\n\nTypical order = median freight, weight, price and Olist estimate from real training orders on that route. Customer state and the same-state flag are the top features in the tree importance on the Modeling page."
+  },
+  {
+    "objectID": "slides.html#how-good-is-good",
+    "href": "slides.html#how-good-is-good",
+    "title": "Predicting Olist Delivery Time at Checkout",
+    "section": "How good is good",
+    "text": "How good is good\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nWithin ±5 days for 68% of orders, within ±10 for 90%\nUnder-predicts by more than 10 days on 7.0% of orders: the slow tail is the weak spot\nUse it: a delivery window, not a single date\n\n\nPoints above the line are orders slower than predicted. The residuals are skewed to the right."
+  },
+  {
+    "objectID": "slides.html#the-model-at-work-one-scored-order",
+    "href": "slides.html#the-model-at-work-one-scored-order",
+    "title": "Predicting Olist Delivery Time at Checkout",
+    "section": "The model at work: one scored order",
+    "text": "The model at work: one scored order\n\n\n\n\n\nInput\nValue\n\n\n\n\nRoute\nSão Paulo seller to Bahia customer\n\n\nPurchase month\nNovember\n\n\nItem price\nR$ 70\n\n\nFreight\nR$ 20\n\n\nWeight\n0.6 kg\n\n\nOlist estimate at checkout\n29 days\n\n\n\n\n\nPrediction: 18 days, with an 80% window of 10 to 30 days (based on Bahia test orders).\nWhat the user does: promise “arrives in 30 days or less” instead of 29.\n\nInputs are the median values of real training orders on that route. The window comes from the model’s error on Bahia test orders."
+  },
+  {
+    "objectID": "slides.html#recommendation-pilot-a-route-aware-promise-on-same-state-routes",
+    "href": "slides.html#recommendation-pilot-a-route-aware-promise-on-same-state-routes",
+    "title": "Predicting Olist Delivery Time at Checkout",
+    "section": "Recommendation: pilot a route-aware promise on same-state routes",
+    "text": "Recommendation: pilot a route-aware promise on same-state routes\n\n\n\nPromise = model prediction + a buffer, set so the late rate stays at today’s 5.1%\nTest-set result: promise 1.3 days shorter on average, late rate 5.1%\nSame-state routes are 37% of test orders\n\n\nTwo limits\n\nRandom split of 2016 to 2018: not tested on a future period, so confirm in a pilot\nR-squared is about 0.31; remote routes are the hardest to predict\n\n\n\nSame-state routes are the most predictable. Next step: real seller-to-customer distance from the geolocation table. Measure with average promised days and the late rate."
+  },
+  {
+    "objectID": "slides.html#reproducibility-and-ai-use",
+    "href": "slides.html#reproducibility-and-ai-use",
+    "title": "Predicting Olist Delivery Time at Checkout",
+    "section": "Reproducibility and AI use",
+    "text": "Reproducibility and AI use\n\nLive site: olist-eta-prediction-ml-project.netlify.app\nCode: github.com/Tanviaggarwal1211/olist-delivery-eta-prediction\nPipeline: Data → Exploration → Modeling → Conclusion, each a Quarto page; models are saved and reloaded here, never refit in the deck\nLeakage controls: order-grouped split, post-delivery fields excluded, imputation inside the recipe\nAI use: I used Claude (Anthropic) as a coding and writing assistant. I reviewed and ran the code and take responsibility for the analysis and its conclusions.\n\n\nBe ready to explain any chunk line by line: the recipe steps, the grouped split, and how the scenario table is built."
+  },
+  {
+    "objectID": "slides.html#what-the-model-says-route-and-month",
+    "href": "slides.html#what-the-model-says-route-and-month",
+    "title": "Predicting Olist Delivery Time at Checkout",
+    "section": "What the model says: route and month",
+    "text": "What the model says: route and month\n\n\n\n\n\n\n\n\n\n\n\n\nRoute: São Paulo to Bahia is 5.5 days slower than São Paulo to São Paulo\nMonth: November adds 4.1 days (same state) to 5.8 days (Bahia) versus August\nCaveat: associations in the data, not proven causes\n\n\nTypical order = median freight, weight, price and Olist estimate from real training orders on that route. Customer state and the same-state flag are the top features in the tree importance on the Modeling page."
+  },
+  {
+    "objectID": "slides.html#recommendation-pilot-a-route-aware-promise",
+    "href": "slides.html#recommendation-pilot-a-route-aware-promise",
+    "title": "Predicting Olist Delivery Time at Checkout",
+    "section": "Recommendation: pilot a route-aware promise",
+    "text": "Recommendation: pilot a route-aware promise\n\n\n\nPromise = model prediction + a buffer, set so the late rate stays at today’s 5.1%\nTest-set result: promise 1.3 days shorter on average, late rate 5.1%\nSame-state routes are 37% of test orders\n\n\nTwo limits\n\nThe buffer was set on the test orders, so the late rate matches by design; the days saved is the result to confirm in a pilot. The split is random across 2016 to 2018, not a future period\nR-squared is about 0.31; remote routes are the hardest to predict\n\n\n\nSame-state routes are the most predictable. The buffer is chosen on the test orders, so the late rate matches today’s by construction; the days saved is the real result. Next step: real seller-to-customer distance from the geolocation table. Measure with average promised days and the late rate."
   }
 ]

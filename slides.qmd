@@ -1,79 +1,405 @@
 ---
-title: "Brew & Bytes"
-subtitle: "What a year of transactions says"
+title: "Predicting Olist Delivery Time at Checkout"
+subtitle: "OMIS 681 · Final presentation"
+author: "Tanvi Aggarwal"
 format:
   revealjs:
     theme: simple
     slide-number: true
-    transition: fade
-    incremental: true
-    footer: "OMIS 681 Portfolio Project example"
+    footer: "Olist delivery ETA prediction"
+    incremental: false
+    width: 1600
+    height: 900
+    margin: 0.05
+    code-block-height: 500px
 execute:
   echo: false
+  warning: false
+  message: false
+  fig-dpi: 150
 ---
 
-## The question {background-color="#0E1016"}
-
-::: {.fragment}
-How do customer type, store, and time of day shape what Brew & Bytes sells, and at what price?
-:::
-::: {.fragment}
-One year, five stores, `r format(5634, big.mark = ",")` transaction lines.
-:::
-
-## One file, one command
-
-- The analysis lives in `.qmd` files.
-- Rendering runs every chunk and rebuilds every number and chart.
-- The web page, the PDF and these slides come from the same source.
-- Change the data, render again, and everything updates.
-
-## The morning rush
-
 ```{r}
-#| fig-width: 10
-#| fig-height: 4.5
+#| label: setup
+#| include: false
 library(tidyverse)
-cafe <- read_csv("data/cafe_transactions.csv", show_col_types = FALSE) |> filter(!is.na(unit_price))
-cafe |>
-  mutate(hour = as.integer(substr(as.character(time), 1, 2))) |>
-  ggplot(aes(x = hour, fill = customer_type)) +
-  geom_bar() +
-  facet_wrap(~store, nrow = 1)
+library(tidymodels)
+library(knitr)
+
+# Saved by the Modeling page: nothing is refit in this deck
+train      <- read_rds("data/delivery_train_v2.rds")
+fit_lasso3 <- read_rds("data/final_lasso_r3.rds")
+fit_tree3  <- read_rds("data/final_tree_r3.rds")
+results    <- read_rds("data/model_results.rds")
+test_preds <- read_rds("data/test_preds_tree_r3.rds")
+
+# Cleaned item-level data from the Data page (for the exploration charts)
+olist <- read_rds("data/df_master_clean.rds") |>
+  mutate(route = if_else(customer_state == seller_state, "Same state", "Cross state"))
+
+get_metric <- function(rec, mod, met) {
+  results[results$recipe == rec & results$model == mod, ][[met]]
+}
+
+best_row <- results |>
+  filter(recipe != "Benchmark") |>
+  slice_min(mae, n = 1, with_ties = FALSE)
+second_row <- results |>
+  filter(recipe != "Benchmark", model != best_row$model) |>
+  slice_min(mae, n = 1, with_ties = FALSE)
+
+naive_mae <- get_metric("Benchmark", "Naive (train mean)", "mae")
+olist_mae <- get_metric("Benchmark", "Olist estimate only (LM)", "mae")
+draft_mae <- get_metric("Benchmark", "First-draft ridge (original features)", "mae")
+
+theme_set(theme_minimal(base_size = 18))
 ```
 
-## Price is set by the menu
+## The question {.smaller}
 
-```{r}
-#| fig-width: 10
-#| fig-height: 4.5
-ggplot(cafe, aes(x = category, y = unit_price, fill = category)) +
-  geom_boxplot() +
-  facet_wrap(~customer_type)
-```
+**Predict `delivery_days`: days from purchase to delivery, at checkout.**
 
-## A live code slide
-
-```{r}
-#| echo: true
-cafe |>
-  group_by(store) |>
-  summarise(avg_price = mean(unit_price), lines = n()) |>
-  arrange(desc(avg_price))
-```
-
-## Slide features worth knowing
-
-- Press `S` for speaker notes, `O` for the overview, `F` for full screen.
-- `incremental: true` reveals bullets one at a time.
-- `{background-color="..."}` on a heading styles that one slide.
-- Change `theme: simple` to `theme: moon` and render: a different deck in one word.
-
-## What goes in your deck {background-color="#0E1016"}
-
-::: {.fragment}
-Your question, your three findings, your best chart, your recommendation.
+::: {.columns}
+::: {.column width="55%"}
+- **Who uses it:** Olist's product and operations team
+- **Decision:** how many days to promise the customer
+- **Today:** one estimate, on average **`r round(mean(test_preds$estimated_days - test_preds$delivery_days), 1)` days longer** than what actually happens
 :::
-::: {.fragment}
-Built from the same pages as your site, so nothing is retyped.
+::: {.column width="45%"}
+- Average delivery: **`r round(mean(olist$delivery_days), 1)` days**
+- Guessing the average is off by **`r round(naive_mae, 1)` days**
+- Goal: beat that, using only checkout-time information
+:::
+:::
+
+::: {.notes}
+One question, one number. The decision it serves is the checkout promise. Mention that the baseline error is about 6 days.
+:::
+
+## The data {.smaller}
+
+::: {.columns}
+::: {.column width="50%"}
+**Tables used (item level):** orders, order items, customers, products, sellers, category translation. `r format(nrow(olist), big.mark = ",")` delivered items.
+
+**Problems found, and the fix:**
+
+- `r format(112650 - nrow(olist), big.mark = ",")` items had no delivery date → dropped (no target)
+- Missing product category → its own level, "unknown"
+- Missing weight and size → filled with the training-set median, inside the model recipe
+:::
+::: {.column width="50%"}
+**Column ruled out:** `delayed_days`
+
+It is computed from the actual delivery date, so it is only known after the package arrives. Using it would leak the answer into the model.
+
+Same reason for the delivery date and order status.
+:::
+:::
+
+::: {.notes}
+Six tables joined with a row-count check: no duplication. The imputation is done after the split so the test set stays clean.
+:::
+
+## Finding 1: Route drives delivery time
+
+```{r}
+#| label: chart-route
+#| fig-height: 4.3
+#| fig-width: 10
+#| out-width: "75%"
+#| fig-align: center
+route_tbl <- olist |>
+  group_by(route) |>
+  summarise(Actual = mean(delivery_days), `Olist estimate` = mean(estimated_days),
+            .groups = "drop")
+gap_route <- route_tbl$Actual[route_tbl$route == "Cross state"] -
+  route_tbl$Actual[route_tbl$route == "Same state"]
+
+route_tbl |>
+  pivot_longer(-route) |>
+  ggplot(aes(route, value, fill = name)) +
+  geom_col(position = "dodge", width = 0.7) +
+  geom_text(aes(label = round(value, 1)), position = position_dodge(width = 0.7),
+            vjust = -0.3, size = 6) +
+  scale_fill_manual(values = c("Actual" = "#2b8cbe", "Olist estimate" = "#d95f02")) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  labs(x = NULL, y = "Average days", fill = NULL) +
+  theme(legend.position = "bottom")
+```
+
+Cross-state orders take **`r round(gap_route, 1)` days longer** than same-state orders.
+
+::: {.notes}
+This is why the model uses seller state, customer state and a same-state flag. See the Exploration page, Section 4.
+:::
+
+## Finding 2: Olist's estimate is padded
+
+::: {.columns}
+::: {.column width="60%"}
+```{r}
+#| label: chart-padding
+#| fig-height: 5.5
+#| fig-width: 8
+#| out-width: "100%"
+pad <- test_preds |> mutate(padding = estimated_days - delivery_days)
+pad |>
+  ggplot(aes(padding)) +
+  geom_histogram(binwidth = 2, fill = "#d95f02", colour = "white") +
+  geom_vline(xintercept = 0, linewidth = 1) +
+  coord_cartesian(xlim = c(-20, 50)) +
+  labs(x = "Olist estimate minus actual days (test orders)", y = "Orders")
+```
+:::
+::: {.column width="40%"}
+- **`r scales::percent(mean(pad$padding > 0), accuracy = 1)`** of orders arrive before the promised date
+- Average padding: **`r round(mean(pad$padding), 1)` days**
+- Only **`r scales::percent(mean(pad$padding < 0), accuracy = 1)`** arrive late
+
+The promise is safe but far looser than needed.
+:::
+:::
+
+::: {.notes}
+Right of the line means the package arrived early. A tighter, route-aware promise is the opportunity.
+:::
+
+## How the models were built {.smaller}
+
+::: {.columns}
+::: {.column width="50%"}
+**Split (grouped by order)**
+
+- 80% train / 20% test
+- A slice of train is a validation set, used only to pick settings
+- Test scored once
+- No order appears on both sides
+
+**Models:** linear regression, ridge, lasso, decision tree
+:::
+::: {.column width="50%"}
+**Three recipes (feature sets)**
+
+| Recipe | Adds |
+|---|---|
+| R1 | Route and purchase timing |
+| R2 | + product and order details |
+| R3 | + Olist's own estimate |
+
+Linear models for interpretation, a tree to catch non-linear patterns.
+:::
+:::
+
+::: {.notes}
+Splitting by order matters: items of the same order are near-duplicates, and a plain row split would inflate the test score.
+:::
+
+## Which model to trust {.smaller}
+
+```{r}
+bench <- results |> filter(recipe == "Benchmark")
+by_recipe <- results |>
+  filter(recipe != "Benchmark") |>
+  group_by(recipe) |>
+  slice_min(mae, n = 1, with_ties = FALSE) |>
+  ungroup()
+
+bind_rows(bench, by_recipe) |>
+  transmute(
+    Recipe = recipe, Model = model,
+    `RMSE (days)` = round(rmse, 2), `MAE (days)` = round(mae, 2),
+    `R-squared` = round(rsq_trad, 3)
+  ) |>
+  kable(caption = "Test-set accuracy: baselines first, then the best model on each recipe")
+```
+
+**Verdict:** trust the **`r best_row$model` on `r best_row$recipe`**: MAE **`r round(best_row$mae, 1)` days**, `r round(100 * (1 - best_row$mae / naive_mae))`% below guessing the average. The next best model is only `r round(second_row$mae - best_row$mae, 2)` days behind, so the model type matters less than the features.
+
+**Surprise:** adding Olist's own estimate (R3) lowers MAE by only `r round(sort(by_recipe$mae)[2] - best_row$mae, 2)` days, because route features already carry the same information.
+
+::: {.notes}
+Baselines: predict the mean, Olist estimate only, and my first-draft ridge. R-squared is about 0.3, so a lot is unexplained. I expected Olist's own estimate to help a lot, but it barely adds anything once route is in the model.
+:::
+
+## What the model says: route and month
+
+::: {.columns}
+::: {.column width="62%"}
+```{r}
+#| label: chart-scenarios
+#| fig-height: 6
+#| fig-width: 9
+#| out-width: "100%"
+mode_level <- function(x) {
+  tab <- table(as.character(x))
+  x[which(as.character(x) == names(which.max(tab)))[1]]
+}
+build_scenario <- function(label, seller, cust, month) {
+  rows <- train |> filter(seller_state == seller, customer_state == cust)
+  rows |>
+    summarise(across(where(is.numeric), \(x) median(x, na.rm = TRUE)),
+              across(where(is.factor), mode_level)) |>
+    select(-delivery_days) |>
+    mutate(order_id = "scenario",
+           purchase_month = factor(as.character(month), levels = levels(train$purchase_month)),
+           label = label)
+}
+scenario_def <- tribble(
+  ~label,                 ~seller, ~cust, ~month,
+  "SP to SP, Aug",        "SP",    "SP",  8,
+  "SP to SP, Nov",        "SP",    "SP",  11,
+  "SP to RJ, Aug",        "SP",    "RJ",  8,
+  "SP to BA, Aug",        "SP",    "BA",  8,
+  "SP to BA, Nov",        "SP",    "BA",  11,
+  "SP to AM, Aug",        "SP",    "AM",  8
+)
+scn_df <- pmap(scenario_def, build_scenario) |> list_rbind()
+scn_res <- scn_df |>
+  mutate(tree_pred = predict(fit_tree3, new_data = scn_df)$.pred,
+         lasso_pred = predict(fit_lasso3, new_data = scn_df)$.pred,
+         olist_estimate = estimated_days) |>
+  select(label, olist_estimate, lasso_pred, tree_pred)
+
+scn_res |>
+  mutate(month = if_else(str_detect(label, "Nov"), "November (slow)", "August (fast)"),
+         label = factor(label, levels = rev(label))) |>
+  ggplot(aes(tree_pred, label, fill = month)) +
+  geom_col(width = 0.7) +
+  geom_text(aes(label = round(tree_pred, 1)), hjust = -0.2, size = 6) +
+  scale_fill_manual(values = c("August (fast)" = "#1b9e77", "November (slow)" = "#d95f02")) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.15))) +
+  labs(x = "Predicted delivery days (decision tree, typical order on each route)",
+       y = NULL, fill = NULL) +
+  theme(legend.position = "bottom")
+
+route_ba <- scn_res$tree_pred[4] - scn_res$tree_pred[1]
+month_same <- scn_res$tree_pred[2] - scn_res$tree_pred[1]
+month_ba <- scn_res$tree_pred[5] - scn_res$tree_pred[4]
+```
+:::
+::: {.column width="38%"}
+**Route:** São Paulo to Bahia is **`r round(route_ba, 1)` days slower** than São Paulo to São Paulo
+
+**Month:** November adds **`r round(month_same, 1)` days** (same state) to **`r round(month_ba, 1)` days** (Bahia) versus August
+
+**Caveat:** associations in the data, not proven causes
+:::
+:::
+
+::: {.notes}
+Typical order = median freight, weight, price and Olist estimate from real training orders on that route. Customer state and the same-state flag are the top features in the tree importance on the Modeling page.
+:::
+
+## How good is good {.smaller}
+
+::: {.columns}
+::: {.column width="50%"}
+```{r}
+#| label: chart-pred-actual
+#| fig-height: 3.4
+#| fig-width: 6
+#| out-width: "100%"
+set.seed(1)
+test_preds |>
+  slice_sample(n = 4000) |>
+  ggplot(aes(.pred, delivery_days)) +
+  geom_point(alpha = 0.25, colour = "#2b8cbe") +
+  geom_abline(colour = "black", linewidth = 1) +
+  coord_cartesian(xlim = c(0, 40), ylim = c(0, 60)) +
+  labs(x = "Predicted days", y = "Actual days")
+```
+:::
+::: {.column width="50%"}
+```{r}
+#| label: chart-residuals
+#| fig-height: 3.4
+#| fig-width: 6
+#| out-width: "100%"
+test_preds |>
+  ggplot(aes(residual)) +
+  geom_histogram(binwidth = 2, fill = "#756bb1", colour = "white") +
+  geom_vline(xintercept = 0, linewidth = 1) +
+  coord_cartesian(xlim = c(-30, 40)) +
+  labs(x = "Actual minus predicted (days)", y = "Orders")
+```
+:::
+:::
+
+- Within **±5 days** for **`r scales::percent(mean(abs(test_preds$residual) <= 5), accuracy = 1)`** of orders, within **±10** for **`r scales::percent(mean(abs(test_preds$residual) <= 10), accuracy = 1)`**
+- Under-predicts by more than 10 days on **`r scales::percent(mean(test_preds$residual > 10), accuracy = 0.1)`** of orders: the slow tail is the weak spot
+- **Use it:** a delivery window, not a single date
+
+::: {.notes}
+Points above the line are orders slower than predicted. The residuals are skewed to the right.
+:::
+
+## The model at work: one scored order {.smaller}
+
+```{r}
+ex <- scn_df[5, ]
+ex_pred <- scn_res$tree_pred[5]
+ba_res <- test_preds |> filter(customer_state == "BA")
+q10 <- quantile(ba_res$residual, 0.1, names = FALSE)
+q90 <- quantile(ba_res$residual, 0.9, names = FALSE)
+
+tibble(
+  Input = c("Route", "Purchase month", "Item price", "Freight", "Weight",
+            "Olist estimate at checkout"),
+  Value = c("São Paulo seller to Bahia customer", "November",
+            paste0("R$ ", round(ex$price, 0)), paste0("R$ ", round(ex$freight_value, 0)),
+            paste0(round(ex$product_weight_g / 1000, 1), " kg"),
+            paste0(round(ex$estimated_days, 0), " days"))
+) |>
+  kable()
+```
+
+**Prediction: `r round(ex_pred, 0)` days**, with an 80% window of **`r round(ex_pred + q10, 0)` to `r round(ex_pred + q90, 0)` days** (based on Bahia test orders).
+
+**What the user does:** promise "arrives in `r round(ex_pred + q90, 0)` days or less" instead of `r round(ex$estimated_days, 0)`.
+
+::: {.notes}
+Inputs are the median values of real training orders on that route. The window comes from the model's error on Bahia test orders.
+:::
+
+## Recommendation: pilot a route-aware promise {.smaller}
+
+```{r}
+same <- test_preds |> filter(same_state == "same")
+late_now <- mean(same$delivery_days > same$estimated_days)
+q_same <- quantile(same$residual, 1 - late_now, names = FALSE)
+promise_new <- same$.pred + q_same
+late_new <- mean(same$delivery_days > promise_new)
+days_saved <- mean(same$estimated_days - promise_new)
+share_same <- nrow(same) / nrow(test_preds)
+```
+
+::: {.columns}
+::: {.column width="55%"}
+- Promise = model prediction + a buffer, set so the **late rate stays at today's `r scales::percent(late_now, accuracy = 0.1)`**
+- Test-set result: promise **`r round(days_saved, 1)` days shorter** on average, late rate **`r scales::percent(late_new, accuracy = 0.1)`**
+- Same-state routes are **`r scales::percent(share_same, accuracy = 1)`** of test orders
+:::
+::: {.column width="45%"}
+**Two limits**
+
+1. The buffer was set on the test orders, so the late rate matches by design; the days saved is the result to confirm in a pilot. The split is random across 2016 to 2018, not a future period
+2. R-squared is about **`r round(best_row$rsq_trad, 2)`**; remote routes are the hardest to predict
+:::
+:::
+
+::: {.notes}
+Same-state routes are the most predictable. The buffer is chosen on the test orders, so the late rate matches today's by construction; the days saved is the real result. Next step: real seller-to-customer distance from the geolocation table. Measure with average promised days and the late rate.
+:::
+
+## Reproducibility and AI use {.smaller}
+
+- **Live site:** olist-eta-prediction-ml-project.netlify.app
+- **Code:** github.com/Tanviaggarwal1211/olist-delivery-eta-prediction
+- **Pipeline:** Data → Exploration → Modeling → Conclusion, each a Quarto page; models are saved and reloaded here, never refit in the deck
+- **Leakage controls:** order-grouped split, post-delivery fields excluded, imputation inside the recipe
+- **AI use:** I used Claude (Anthropic) as a coding and writing assistant. I reviewed and ran the code and take responsibility for the analysis and its conclusions.
+
+::: {.notes}
+Be ready to explain any chunk line by line: the recipe steps, the grouped split, and how the scenario table is built.
 :::

@@ -7,6 +7,7 @@ project:
     - eda.qmd
     - modeling.qmd
     - conclusion.qmd
+    - slides.qmd
 
 website:
   title: "Olist ETA Prediction"
@@ -22,6 +23,8 @@ website:
         text: Modeling
       - href: conclusion.qmd
         text: Conclusion
+      - href: slides.qmd
+        text: Slides
 
 format:
   html:
