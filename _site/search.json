@@ -11,7 +11,7 @@
     "href": "slides.html#the-data",
     "title": "Predicting Olist Delivery Time at Checkout",
     "section": "The data",
-    "text": "The data\n\n\nTables used (item level): orders, order items, customers, products, sellers, category translation. 110,196 delivered items.\nProblems found, and the fix:\n\n2,454 items had no delivery date → dropped (no target)\nMissing product category → its own level, “unknown”\nMissing weight and size → filled with the training-set median, inside the model recipe\n\n\nColumn ruled out: delayed_days\nIt is computed from the actual delivery date, so it is only known after the package arrives. Using it would leak the answer into the model.\nSame reason for the delivery date and order status.\n\n\nSix tables joined with a row-count check: no duplication. The imputation is done after the split so the test set stays clean."
+    "text": "The data\n\n\nTables used (item level): orders, order items, customers, products, sellers, category translation. 110,196 delivered items.\nProblems found, and the fix:\n\n2,454 items had no delivery date → dropped\nMissing product category → its own level, “unknown”\nMissing weight and size → training median, filled inside the recipe\n\n\nColumn ruled out: delayed_days\nIt is computed from the actual delivery date, so it is only known after the package arrives. Using it would leak the answer into the model.\nSame reason for the delivery date and order status.\n\n\nSix tables joined with a row-count check: no duplication. The imputation is done after the split so the test set stays clean."
   },
   {
     "objectID": "slides.html#finding-1-route-drives-delivery-time",

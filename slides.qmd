@@ -1,6 +1,6 @@
 ---
 title: "Predicting Olist Delivery Time at Checkout"
-subtitle: "OMIS 681 · Final presentation"
+subtitle: "OMIS 681 | Machine Learning for Business"
 author: "Tanvi Aggarwal"
 format:
   revealjs:
@@ -12,6 +12,41 @@ format:
     height: 900
     margin: 0.05
     code-block-height: 500px
+    title-slide-attributes:
+      data-background-color: "#14284b"
+    include-in-header:
+      text: |
+        <style>
+        #title-slide { text-align: left; }
+        #title-slide::before { content: ""; display: block; width: 110px; height: 8px;
+          background: #4f8fd6; margin-bottom: 70px; }
+        #title-slide h1.title { color: #ffffff; font-family: Arial, Helvetica, sans-serif;
+          font-weight: 700; font-size: 2.3em; line-height: 1.2; text-transform: none;
+          margin-bottom: 50px; }
+        #title-slide .subtitle { color: #8fb4e8; font-family: Arial, Helvetica, sans-serif;
+          font-size: 1.1em; margin-bottom: 50px; }
+        #title-slide .quarto-title-author-name, #title-slide .author { color: #ffffff;
+          font-family: Arial, Helvetica, sans-serif; font-weight: 700; font-size: 0.9em; }
+        #title-slide .quarto-title-authors { justify-content: flex-start; }
+        section.repro { font-family: Arial, Helvetica, sans-serif; text-align: left; color: #14284b; }
+        section.repro h2 { color: #14284b; font-weight: 700; font-size: 1.5em; text-transform: none;
+          border-bottom: 5px solid #2f5fa8; padding-bottom: 14px; margin-bottom: 18px; }
+        section.repro .tag { font-size: 0.6em; margin-bottom: 18px; }
+        section.repro .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+        section.repro .grid.links { margin-top: 6px; }
+        section.repro h3 { color: #2f5fa8; font-weight: 700; font-size: 1.05em; margin: 0 0 10px 0;
+          text-transform: none; }
+        section.repro .card { background: #ffffff; border: 1px solid #d5deeb; border-left: 7px solid #2f5fa8;
+          border-radius: 8px; padding: 12px 20px; margin-bottom: 16px; font-size: 0.52em; line-height: 1.35; }
+        section.repro .card b { display: block; font-size: 1.1em; color: #14284b; margin-bottom: 4px; }
+        section.repro .linkbox { background: #e8eef7; border-radius: 8px; padding: 14px 20px;
+          text-align: center; font-size: 0.52em; }
+        section.repro .linkbox a { color: #2f5fa8; font-weight: 700; font-size: 1.4em; text-decoration: none; }
+        section.repro .thanks { text-align: center; margin-top: 18px; font-size: 0.8em; }
+        section.repro .thanks span { color: #2f5fa8; font-size: 0.7em; }
+        .reveal h2, .reveal h3 { color: #14284b; }
+        .reveal a { color: #2f5fa8; }
+        </style>
 execute:
   echo: false
   warning: false
@@ -55,7 +90,7 @@ draft_mae <- get_metric("Benchmark", "First-draft ridge (original features)", "m
 theme_set(theme_minimal(base_size = 18))
 ```
 
-## The question {.smaller}
+## The question {style="font-size: 1.25em;"}
 
 **Predict `delivery_days`: days from purchase to delivery, at checkout.**
 
@@ -76,7 +111,7 @@ theme_set(theme_minimal(base_size = 18))
 One question, one number. The decision it serves is the checkout promise. Mention that the baseline error is about 6 days.
 :::
 
-## The data {.smaller}
+## The data {style="font-size: 1em;"}
 
 ::: {.columns}
 ::: {.column width="50%"}
@@ -84,9 +119,9 @@ One question, one number. The decision it serves is the checkout promise. Mentio
 
 **Problems found, and the fix:**
 
-- `r format(112650 - nrow(olist), big.mark = ",")` items had no delivery date → dropped (no target)
+- `r format(112650 - nrow(olist), big.mark = ",")` items had no delivery date → dropped
 - Missing product category → its own level, "unknown"
-- Missing weight and size → filled with the training-set median, inside the model recipe
+- Missing weight and size → training median, filled inside the recipe
 :::
 ::: {.column width="50%"}
 **Column ruled out:** `delayed_days`
@@ -165,7 +200,7 @@ The promise is safe but far looser than needed.
 Right of the line means the package arrived early. A tighter, route-aware promise is the opportunity.
 :::
 
-## How the models were built {.smaller}
+## How the models were built {style="font-size: 1.1em;"}
 
 ::: {.columns}
 ::: {.column width="50%"}
@@ -362,7 +397,7 @@ tibble(
 Inputs are the median values of real training orders on that route. The window comes from the model's error on Bahia test orders. Be upfront: for Bahia in November the 80% window ends near Olist's current promise, so the value is a realistic expected date; the shorter-promise gain shows up on same-state routes (next slide).
 :::
 
-## Recommendation: pilot a route-aware promise {.smaller}
+## Recommendation: pilot a route-aware promise {style="font-size: 1.1em;"}
 
 ```{r}
 same <- test_preds |> filter(same_state == "same")
@@ -392,7 +427,7 @@ share_same <- nrow(same) / nrow(test_preds)
 Same-state routes are the most predictable. The buffer is chosen on the test orders, so the late rate matches today's by construction; the days saved is the real result. Next step: real seller-to-customer distance from the geolocation table. Measure with average promised days and the late rate.
 :::
 
-## Reproducibility and AI use {.smaller}
+## Reproducibility and AI use {style="font-size: 1.3em;"}
 
 - **Live site:** olist-eta-prediction-ml-project.netlify.app
 - **Code:** github.com/Tanviaggarwal1211/olist-delivery-eta-prediction

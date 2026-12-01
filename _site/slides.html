@@ -127,14 +127,45 @@
       margin-right: 0; 
     }
   </style>
+  <style>
+  #title-slide { text-align: left; }
+  #title-slide::before { content: ""; display: block; width: 110px; height: 8px;
+    background: #4f8fd6; margin-bottom: 70px; }
+  #title-slide h1.title { color: #ffffff; font-family: Arial, Helvetica, sans-serif;
+    font-weight: 700; font-size: 2.3em; line-height: 1.2; text-transform: none;
+    margin-bottom: 50px; }
+  #title-slide .subtitle { color: #8fb4e8; font-family: Arial, Helvetica, sans-serif;
+    font-size: 1.1em; margin-bottom: 50px; }
+  #title-slide .quarto-title-author-name, #title-slide .author { color: #ffffff;
+    font-family: Arial, Helvetica, sans-serif; font-weight: 700; font-size: 0.9em; }
+  #title-slide .quarto-title-authors { justify-content: flex-start; }
+  section.repro { font-family: Arial, Helvetica, sans-serif; text-align: left; color: #14284b; }
+  section.repro h2 { color: #14284b; font-weight: 700; font-size: 1.5em; text-transform: none;
+    border-bottom: 5px solid #2f5fa8; padding-bottom: 14px; margin-bottom: 18px; }
+  section.repro .tag { font-size: 0.6em; margin-bottom: 18px; }
+  section.repro .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  section.repro .grid.links { margin-top: 6px; }
+  section.repro h3 { color: #2f5fa8; font-weight: 700; font-size: 1.05em; margin: 0 0 10px 0;
+    text-transform: none; }
+  section.repro .card { background: #ffffff; border: 1px solid #d5deeb; border-left: 7px solid #2f5fa8;
+    border-radius: 8px; padding: 12px 20px; margin-bottom: 16px; font-size: 0.52em; line-height: 1.35; }
+  section.repro .card b { display: block; font-size: 1.1em; color: #14284b; margin-bottom: 4px; }
+  section.repro .linkbox { background: #e8eef7; border-radius: 8px; padding: 14px 20px;
+    text-align: center; font-size: 0.52em; }
+  section.repro .linkbox a { color: #2f5fa8; font-weight: 700; font-size: 1.4em; text-decoration: none; }
+  section.repro .thanks { text-align: center; margin-top: 18px; font-size: 0.8em; }
+  section.repro .thanks span { color: #2f5fa8; font-size: 0.7em; }
+  .reveal h2, .reveal h3 { color: #14284b; }
+  .reveal a { color: #2f5fa8; }
+  </style>
 </head>
 <body class="quarto-light">
   <div class="reveal">
     <div class="slides">
 
-<section id="title-slide" class="quarto-title-block center">
+<section id="title-slide" data-background-color="#14284b" class="quarto-title-block center">
   <h1 class="title">Predicting Olist Delivery Time at Checkout</h1>
-  <p class="subtitle">OMIS 681 · Final presentation</p>
+  <p class="subtitle">OMIS 681 | Machine Learning for Business</p>
 
 <div class="quarto-title-authors">
 <div class="quarto-title-author">
@@ -145,7 +176,7 @@ Tanvi Aggarwal
 </div>
 
 </section>
-<section id="the-question" class="slide level2 smaller">
+<section id="the-question" class="slide level2" style="font-size: 1.25em;">
 <h2>The question</h2>
 <p><strong>Predict <code>delivery_days</code>: days from purchase to delivery, at checkout.</strong></p>
 <div class="columns">
@@ -176,16 +207,16 @@ Tanvi Aggarwal
           display:block!important;
       }</style></aside>
 </section>
-<section id="the-data" class="slide level2 smaller">
+<section id="the-data" class="slide level2" style="font-size: 1em;">
 <h2>The data</h2>
 <div class="columns">
 <div class="column" style="width:50%;">
 <p><strong>Tables used (item level):</strong> orders, order items, customers, products, sellers, category translation. 110,196 delivered items.</p>
 <p><strong>Problems found, and the fix:</strong></p>
 <ul>
-<li>2,454 items had no delivery date → dropped (no target)</li>
+<li>2,454 items had no delivery date → dropped</li>
 <li>Missing product category → its own level, “unknown”</li>
-<li>Missing weight and size → filled with the training-set median, inside the model recipe</li>
+<li>Missing weight and size → training median, filled inside the recipe</li>
 </ul>
 </div><div class="column" style="width:50%;">
 <p><strong>Column ruled out:</strong> <code>delayed_days</code></p>
@@ -259,7 +290,7 @@ Tanvi Aggarwal
           display:block!important;
       }</style></aside>
 </section>
-<section id="how-the-models-were-built" class="slide level2 smaller">
+<section id="how-the-models-were-built" class="slide level2" style="font-size: 1.1em;">
 <h2>How the models were built</h2>
 <div class="columns">
 <div class="column" style="width:50%;">
@@ -527,7 +558,7 @@ Tanvi Aggarwal
           display:block!important;
       }</style></aside>
 </section>
-<section id="recommendation-pilot-a-route-aware-promise" class="slide level2 smaller">
+<section id="recommendation-pilot-a-route-aware-promise" class="slide level2" style="font-size: 1.1em;">
 <h2>Recommendation: pilot a route-aware promise</h2>
 <div class="columns">
 <div class="column" style="width:55%;">
@@ -557,7 +588,7 @@ Tanvi Aggarwal
           display:block!important;
       }</style></aside>
 </section>
-<section id="reproducibility-and-ai-use" class="slide level2 smaller">
+<section id="reproducibility-and-ai-use" class="slide level2" style="font-size: 1.3em;">
 <h2>Reproducibility and AI use</h2>
 <ul>
 <li><strong>Live site:</strong> olist-eta-prediction-ml-project.netlify.app</li>
