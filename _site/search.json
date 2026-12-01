@@ -60,7 +60,7 @@
     "href": "slides.html#the-model-at-work-one-scored-order",
     "title": "Predicting Olist Delivery Time at Checkout",
     "section": "The model at work: one scored order",
-    "text": "The model at work: one scored order\n\n\n\n\n\nInput\nValue\n\n\n\n\nRoute\nSão Paulo seller to Bahia customer\n\n\nPurchase month\nNovember\n\n\nItem price\nR$ 70\n\n\nFreight\nR$ 20\n\n\nWeight\n0.6 kg\n\n\nOlist estimate at checkout\n29 days\n\n\n\n\n\nPrediction: 18 days, with an 80% window of 10 to 30 days (based on Bahia test orders).\nWhat the user does: promise “arrives in 30 days or less” instead of 29.\n\nInputs are the median values of real training orders on that route. The window comes from the model’s error on Bahia test orders."
+    "text": "The model at work: one scored order\n\n\n\n\n\nInput\nValue\n\n\n\n\nRoute\nSão Paulo seller to Bahia customer\n\n\nPurchase month\nNovember\n\n\nItem price\nR$ 70\n\n\nFreight\nR$ 20\n\n\nWeight\n0.6 kg\n\n\nOlist estimate at checkout\n29 days\n\n\n\n\n\nPrediction: 18 days, with an 80% window of 10 to 30 days (based on Bahia test orders).\nWhat the user does: show “about 18 days, most orders arrive in 10 to 30” instead of Olist’s single 29-day date. On this slow route and month the top of the window is close to Olist’s promise, so the gain here is an honest expected date, not a shorter guarantee.\n\nInputs are the median values of real training orders on that route. The window comes from the model’s error on Bahia test orders. Be upfront: for Bahia in November the 80% window ends near Olist’s current promise, so the value is a realistic expected date; the shorter-promise gain shows up on same-state routes (next slide)."
   },
   {
     "objectID": "slides.html#recommendation-pilot-a-route-aware-promise",

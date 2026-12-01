@@ -356,10 +356,10 @@ tibble(
 
 **Prediction: `r round(ex_pred, 0)` days**, with an 80% window of **`r round(ex_pred + q10, 0)` to `r round(ex_pred + q90, 0)` days** (based on Bahia test orders).
 
-**What the user does:** promise "arrives in `r round(ex_pred + q90, 0)` days or less" instead of `r round(ex$estimated_days, 0)`.
+**What the user does:** show "about `r round(ex_pred, 0)` days, most orders arrive in `r round(ex_pred + q10, 0)` to `r round(ex_pred + q90, 0)`" instead of Olist's single `r round(ex$estimated_days, 0)`-day date. On this slow route and month the top of the window is close to Olist's promise, so the gain here is an honest expected date, not a shorter guarantee.
 
 ::: {.notes}
-Inputs are the median values of real training orders on that route. The window comes from the model's error on Bahia test orders.
+Inputs are the median values of real training orders on that route. The window comes from the model's error on Bahia test orders. Be upfront: for Bahia in November the 80% window ends near Olist's current promise, so the value is a realistic expected date; the shorter-promise gain shows up on same-state routes (next slide).
 :::
 
 ## Recommendation: pilot a route-aware promise {.smaller}
